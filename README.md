@@ -4,7 +4,7 @@ This repository contains the artifacts for the paper "Evaluating How Disclosure 
 
 ## Survey protocol
 
-- `survey_protocol.pdf` documents the questionnaire shown to participants: the condition-specific scenario descriptions, the Becker–DeGroot–Marschak (BDM) incentive procedure, the comprehension checks, the data disclosure offers, the location disclosure form, and the attitude and demographic questions.
+- `survey_protocol.pdf` documents the questionnaire shown to participants.
 
 ## Data
 
@@ -16,11 +16,6 @@ This repository contains the artifacts for the paper "Evaluating How Disclosure 
 
 - `analysis_code.ipynb` processes `dataset.csv`, derives the study variables, generates the two regression datasets, and runs the utility and privacy-risk analyses.
 - `regression_models/logistic_regression_models.ipynb` fits the two nominal logistic regression models from the regression datasets and reports coefficients, odds ratios, and per-effect likelihood-ratio tests.
-
-## Running the code
-
-1. With `dataset.csv` in the working directory, run `analysis_code.ipynb` to regenerate the two `regression_dataset_*` files. Copies of both files are already provided in the `regression_models/` folder.
-2. Run `regression_models/logistic_regression_models.ipynb` to fit and summarize the two models.
 
 ## Python packages
 
@@ -37,4 +32,4 @@ Response identifiers carry no personal information. `ResponseId` is a system-gen
 
 ## License
 
-The code, data, and survey protocol in this repository are released under the Creative Commons Attribution 4.0 International License (CC BY 4.0); see `LICENSE`. You may share and adapt them for any purpose, provided you give appropriate credit. If you use these materials, please cite the paper above. The census file is U.S. Census Bureau data in the public domain and is not covered by this license.
+The code, data, and survey protocol in this repository are released under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
