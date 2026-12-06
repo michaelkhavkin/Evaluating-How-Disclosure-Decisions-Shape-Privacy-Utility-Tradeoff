@@ -23,12 +23,17 @@ This repository contains the artifacts for the paper "Evaluating How Disclosure 
 
 ## Python packages
 
-Python 3.8+ with: `pandas`, `numpy`, `scipy`, `scikit-learn`, `statsmodels`, `patsy`, `pingouin`, `matplotlib`, `seaborn`, `geopy`.
+Python 3.10 with the package versions listed in `requirements.txt`: `pandas`, `numpy`, `scipy`, `scikit-learn`, `statsmodels`, `patsy`, `pingouin`, `matplotlib`, `seaborn`, `geopy`. You also need Jupyter to open the notebooks.
 
 ```
-pip install pandas numpy scipy scikit-learn statsmodels patsy pingouin matplotlib seaborn geopy
+pip install -r requirements.txt
+pip install notebook
 ```
 
 ## Anonymization
 
 Response identifiers carry no personal information. `ResponseId` is a system-generated identifier assigned to each response at random and independently of any personal information, so it is not personally identifiable. Released location data are the differentially private (perturbed) coordinates reported by participants.
+
+## License
+
+The code, data, and survey protocol in this repository are released under the Creative Commons Attribution 4.0 International License (CC BY 4.0); see `LICENSE`. You may share and adapt them for any purpose, provided you give appropriate credit. If you use these materials, please cite the paper above.
