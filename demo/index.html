@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local DP Location Mechanism Demo | Evaluating How Disclosure Decisions Reshape the Privacy-Utility Trade-Off Under Local Differential Privacy</title>
+<meta name="description" content="Interactive demo of the k-ary randomized response mechanism used to privatize participants' map locations in our USENIX Security 2027 user study.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root {
+    --ink: #1d2433; --muted: #5b6474; --faint: #8a93a3; --line: #e3e6ec; --bg: #ffffff; --soft: #f6f7f9;
+    --blue: #7598f6; --blue-ink: #3159c9;          /* true cell (survey: rgba(117,152,246,.32)) */
+    --pink: #f675be; --pink-ink: #c2337f;          /* privatized cell (survey: rgba(246,117,190,.44)) */
+    --green: #2fa524; --green-dark: #1f7a17;       /* survey "protect" button */
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  a { color: var(--blue-ink); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding-inline: 24px; }
+  section { padding: 36px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 1.45rem; line-height: 1.3; margin: 0 0 14px; letter-spacing: -0.01em; }
+  h3 { font-size: 1.05rem; margin: 22px 0 8px; }
+  p { margin: 0 0 12px; max-width: 78ch; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.88rem; }
+
+  /* ---------- Header ---------- */
+  header { text-align: center; padding: 48px 0 32px; }
+  .venue { display: inline-block; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+           color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; margin-bottom: 18px; }
+  header p { margin-left: auto; margin-right: auto; }
+  header h1 { font-size: clamp(1.6rem, 3.2vw, 2.35rem); line-height: 1.22; margin: 0 auto 18px; max-width: 30ch; letter-spacing: -0.015em; }
+  .authors { font-size: 1.08rem; margin: 0 auto 20px; }
+  .links { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn-link { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: #fff; background: #222833;
+              padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 0.95rem; }
+  .btn-link:hover { background: #3a4252; }
+  .btn-link svg { width: 18px; height: 18px; fill: currentColor; }
+  .tldr { max-width: 80ch; margin: 26px auto 0; text-align: left; background: var(--soft); border-radius: 12px; padding: 16px 20px; }
+  .tldr p { margin: 0; max-width: none; }
+
+  /* ---------- Demo layout ---------- */
+  .demo { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .demo { grid-template-columns: 1fr; } }
+  .map-shell { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  #map { height: 560px; background: #eef1f5; }
+  @media (max-width: 900px) { #map { height: 440px; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 0.88rem; color: var(--muted); }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+  .sw.grid { background: rgba(117,152,246,0.13); border: 1px solid rgba(60,60,64,0.35); }
+  .sw.true { background: rgba(117,152,246,0.6); }
+  .sw.dp   { background: rgba(246,117,190,0.6); }
+
+  .panel { border: 1px solid var(--line); border-radius: 12px; padding: 4px 18px 18px; }
+  .step { padding: 14px 0; border-bottom: 1px dashed var(--line); }
+  .step:last-child { border-bottom: 0; }
+  .step-title { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 6px; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink);
+         color: #fff; font-size: 0.8rem; flex: none; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 0.9rem; margin-top: 8px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-family: var(--mono); font-size: 0.85rem; overflow-wrap: anywhere; }
+  .warn { color: #a3361f; font-size: 0.88rem; margin-top: 6px; }
+  .risk-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .risk-row input[type=range] { flex: 1; accent-color: var(--ink); }
+  .risk-val { font-family: var(--mono); font-weight: 700; width: 3.6em; text-align: right; }
+  .guarantee { font-size: 0.9rem; background: var(--soft); border-radius: 8px; padding: 8px 10px; margin: 8px 0 0; }
+  .guarantee u { text-underline-offset: 2px; }
+  .btn { font: inherit; font-size: 0.88rem; border: 1px solid #c9ced8; background: #fff; color: var(--ink); border-radius: 8px;
+         padding: 5px 11px; cursor: pointer; }
+  .btn:hover { background: var(--soft); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  /* Same look as the survey's button */
+  .protect { display: block; width: 100%; margin-top: 8px; font: inherit; font-size: 1rem; color: #fff; background: var(--green);
+             border: 1px solid #0b3d07; border-radius: 22px; padding: 9px 14px; cursor: pointer;
+             box-shadow: 0 0 10px 2px rgba(64, 210, 40, 0.55); }
+  .protect:hover { background: var(--green-dark); }
+  .protect:disabled { background: #9bbf97; box-shadow: none; cursor: not-allowed; }
+  .result { margin-top: 12px; border-left: 4px solid var(--pink); background: #fff4fa; border-radius: 6px; padding: 8px 12px; font-size: 0.9rem; }
+  .result.kept { border-left-color: var(--blue); background: #f2f5ff; }
+  .result strong { display: block; margin-bottom: 2px; }
+  .sim { margin-top: 10px; font-size: 0.88rem; color: var(--muted); }
+
+  /* ---------- Survey-style protection dialog (over the map) ---------- */
+  .dialog { position: absolute; inset: 0; z-index: 1000; display: none; place-items: center; background: rgba(255,255,255,0.86); }
+  .dialog.open { display: grid; }
+  .dialog-box { width: min(560px, 92%); background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px;
+                box-shadow: 0 10px 30px rgba(20,30,50,0.15); }
+  .dialog-box .mono { font-family: "Courier New", Courier, var(--mono); color: #3a4152; }
+  .answer { font-family: "Courier New", Courier, var(--mono); border: 1px solid #222; padding: 6px 8px; margin: 10px 0; }
+  .protected { color: #15890f; margin: 8px 0 0; display: none; }
+  .spinner { width: 28px; height: 28px; margin: 12px auto 4px; border: 3px solid #d7dbe3; border-top-color: var(--ink);
+             border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .shield { display: none; margin: 8px auto 0; width: 64px; height: 64px; }
+
+  /* ---------- Method ---------- */
+  .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 6px 0 18px; }
+  @media (max-width: 800px) { .steps3 { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 6px; font-size: 1rem; }
+  .card p { font-size: 0.94rem; margin: 0; }
+  .eq { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, serif; font-size: 1.12rem; background: var(--soft);
+        border-radius: 10px; padding: 14px 18px; margin: 8px 0 14px; overflow-x: auto; }
+  .eq .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 4px; }
+  .eq .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 4px; }
+  .eq .frac > span:last-child { padding: 0 4px; }
+  .eq table { border-collapse: collapse; }
+  .eq td { padding: 3px 10px; vertical-align: middle; }
+
+  /* ---------- Code ---------- */
+  ol.refs { font-size: 0.86rem; color: var(--muted); padding-left: 22px; margin: 4px 0 0; max-width: 90ch; }
+  ol.refs li { margin-bottom: 4px; }
+  .code-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  pre { margin: 0; background: #0f1420; color: #e3e8f2; border-radius: 12px; padding: 16px 18px; overflow: auto;
+        font: 13px/1.55 var(--mono); max-height: 620px; }
+  pre.bib { max-height: none; }
+  footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: 0.86rem; }
+  .map-fallback { padding: 24px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="venue">USENIX Security 2027 &middot; Artifact demo</div>
+  <h1>Evaluating How Disclosure Decisions Reshape the Privacy-Utility Trade-Off Under Local Differential Privacy</h1>
+  <p class="authors">Michael Khavkin &nbsp;&middot;&nbsp; Eran Toch</p>
+  <div class="links">
+    <!-- Add the paper link once USENIX publishes the proceedings:
+    <a class="btn-link" href="PAPER_URL"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zM14 3.5V8h4.5"/></svg>Paper</a> -->
+    <a class="btn-link" href="https://doi.org/10.5281/zenodo.24890293">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zm0 6h16v10H4zm5 3v2h6v-2z"/></svg>Artifacts (Zenodo)</a>
+    <a class="btn-link" href="https://github.com/michaelkhavkin/Evaluating-How-Disclosure-Decisions-Shape-Privacy-Utility-Tradeoff">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>Code</a>
+  </div>
+  <div class="tldr">
+    <p><strong>What this page shows.</strong> In our user study (N&nbsp;=&nbsp;817), participants were asked to disclose their location by dragging a marker on an interactive map.
+      In the two DP conditions, the reported location was privatized in the participant's browser with <em>k</em>-ary randomized response (<em>k</em>-RR) over a
+      41&nbsp;&times;&nbsp;21 grid of the United States (<em>k</em>&nbsp;=&nbsp;861 cells) before their location was submitted.
+      This page demonstrates the interactive privatization mechanism (implemented with local DP) that participants in our study used locally in their browsers.</p>
+  </div>
+</header>
+
+<main>
+<section class="wrap" id="demo">
+  <h2>Try the mechanism</h2>
+  <p class="muted">Pin a location, draw a privacy guarantee, then apply local differential privacy. The <span style="color:var(--blue-ink)">blue</span> cell
+    contains your pin; the <span style="color:var(--pink-ink)">pink</span> cell and grey marker show the privatized location.</p>
+
+  <div class="demo">
+    <div>
+      <div class="map-shell">
+        <div id="map" role="application" aria-label="Map of the United States with the 41 by 21 location grid"></div>
+        <div class="dialog" id="dialog" aria-live="polite">
+          <div class="dialog-box">
+            <div class="mono">Initializing Local Differential Privacy protection mechanism...</div>
+            <div class="answer" id="dlg-answer">Selected answer: &ndash;</div>
+            <div class="spinner" id="dlg-spinner"></div>
+            <p class="protected" id="dlg-protected"></p>
+            <svg class="shield" id="dlg-shield" viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M32 4 8 13v17c0 15 10.3 25.7 24 30 13.7-4.3 24-15 24-30V13z" fill="#f4c20d" stroke="#1d2433" stroke-width="2.5"/>
+              <circle cx="32" cy="31" r="12" fill="#3fb34f" stroke="#1d2433" stroke-width="2.5"/>
+              <path d="m26 31 4.5 4.5L39 27" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="sw grid"></i>The 861 grid cells</span>
+        <span><i class="sw true"></i>Your pinned cell</span>
+        <span><i class="sw dp"></i>Privatized cell</span>
+      </div>
+    </div>
+
+    <aside class="panel" aria-label="Mechanism controls">
+      <div class="step">
+        <div class="step-title"><span class="num">1</span>Pin your location</div>
+        <div class="small muted">Drag the red marker, or click anywhere on the map.</div>
+        <dl class="kv">
+          <dt>Latitude</dt><dd id="o-lat">&ndash;</dd>
+          <dt>Longitude</dt><dd id="o-lng">&ndash;</dd>
+          <dt>Grid cell</dt><dd id="o-cell">&ndash;</dd>
+        </dl>
+        <div class="warn" id="o-warn" hidden>This point is outside the 41&nbsp;&times;&nbsp;21 grid. Move the marker into the shaded area.</div>
+      </div>
+
+      <div class="step">
+        <div class="step-title"><span class="num">2</span>Draw a privacy guarantee</div>
+        <div class="small muted">In the study, each participant's maximum privacy risk <em>r</em> was drawn uniformly from 0&ndash;100%.</div>
+        <div class="risk-row">
+          <label for="risk" class="small">Risk <em>r</em></label>
+          <input type="range" id="risk" min="0" max="100" step="1" value="84">
+          <span class="risk-val" id="risk-val">84%</span>
+        </div>
+        <button class="btn" id="btn-random" type="button">Draw at random</button>
+        <p class="guarantee">The privacy mechanism protects your location data such that the <u>privacy risk is at most <span id="risk-text">84</span>%</u>.</p>
+        <dl class="kv">
+          <dt>&epsilon; = e<sup>2.7r&minus;0.7</sup></dt><dd id="o-eps">&ndash;</dd>
+          <dt>P(report true cell)</dt><dd id="o-pkeep">&ndash;</dd>
+          <dt>P(each other cell)</dt><dd id="o-pother">&ndash;</dd>
+        </dl>
+      </div>
+
+      <div class="step">
+        <div class="step-title"><span class="num">3</span>Apply local DP</div>
+        <button class="protect" id="btn-protect" type="button">Click to protect with Local Differential Privacy</button>
+        <div id="result" aria-live="polite"></div>
+        <div class="btn-row">
+          <button class="btn" id="btn-sim" type="button">Simulate 10,000 reports</button>
+          <button class="btn" id="btn-reset" type="button">Reset</button>
+        </div>
+        <div class="sim" id="sim" aria-live="polite"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="wrap" id="method">
+  <h2>How the mechanism works</h2>
+  <div class="steps3">
+    <div class="card"><h3>1 &middot; Discretize</h3>
+      <p>The contiguous U.S. is covered by 41&nbsp;&times;&nbsp;21&nbsp;=&nbsp;861 square cells, each about 100&nbsp;km across.
+        The participant's pinned point is mapped to the cell <em>x</em> that contains it (blue).</p></div>
+    <div class="card"><h3>2 &middot; Randomize</h3>
+      <p>The browser keeps the true cell with probability e<sup>&epsilon;</sup>/(e<sup>&epsilon;</sup>+860) and otherwise reports one of the other 860 cells
+        uniformly at random.</p></div>
+    <div class="card"><h3>3 &middot; Calibrate</h3>
+      <p>Each participant's guarantee comes from a randomly drawn maximum privacy risk <em>r</em>&nbsp;&isin;&nbsp;[0,&nbsp;1], mapped to
+        &epsilon;&nbsp;=&nbsp;e<sup>2.7r&minus;0.7</sup>&nbsp;&isin;&nbsp;[0.50,&nbsp;7.39], and shown to the participant as a percentage.</p></div>
+  </div>
+
+  <h3><em>k</em>-ary randomized response over the grid (<em>k</em>&nbsp;=&nbsp;861)</h3>
+  <div class="eq">
+    <table><tr>
+      <td><i>P</i><sub>kRR</sub>(<i>y</i>&thinsp;|&thinsp;<i>x</i>) =</td>
+      <td><span class="frac"><span>1</span><span>e<sup><i>&epsilon;</i></sup> + <i>k</i> &minus; 1</span></span></td>
+      <td style="font-size:1.6em;padding:0 2px">{</td>
+      <td>
+        <div>e<sup><i>&epsilon;</i></sup>&nbsp;&nbsp; if <i>y</i> = <i>x</i></div>
+        <div style="margin-top:6px">1&nbsp;&nbsp;&nbsp;&nbsp; if <i>y</i> &ne; <i>x</i></div>
+      </td>
+    </tr></table>
+  </div>
+  <p class="small muted">The <em>k</em>-ary randomized response mechanism <a href="#ref-kairouz">[1]</a>, which generalizes randomized response <a href="#ref-warner">[2]</a> to <em>k</em> categories.</p>
+  <ol class="refs">
+    <li id="ref-kairouz">P. Kairouz, K. Bonawitz, and D. Ramage.
+      <a href="https://proceedings.mlr.press/v48/kairouz16.html">Discrete distribution estimation under local privacy</a>.
+      In <em>Proceedings of the 33rd International Conference on Machine Learning (ICML)</em>, PMLR vol. 48, pp. 2436&ndash;2444, 2016.</li>
+    <li id="ref-warner">S. L. Warner.
+      <a href="https://doi.org/10.1080/01621459.1965.10480775">Randomized response: A survey technique for eliminating evasive answer bias</a>.
+      <em>Journal of the American Statistical Association</em>, 60(309):63&ndash;69, 1965.</li>
+  </ol>
+</section>
+
+<section class="wrap" id="code">
+  <div class="code-head">
+    <h2 style="margin:0">Location privatization code</h2>
+    <button class="btn" id="btn-copy" type="button">Copy</button>
+  </div>
+  <p class="muted small">This listing is read from the page's own <code>&lt;script id="mechanism"&gt;</code> element, so it is exactly the code the demo runs.
+    It has no dependencies; to use it outside the map, call <code>kRR(locationToCell(lat, lng), riskToEpsilon(r))</code>.</p>
+  <pre><code id="code-view"></code></pre>
+</section>
+
+<section class="wrap" id="cite">
+  <h2>Citation</h2>
+  <pre class="bib"><code>@inproceedings{khavkin2027disclosure,
+  author    = {Khavkin, Michael and Toch, Eran},
+  title     = {Evaluating How Disclosure Decisions Reshape the Privacy-Utility
+               Trade-Off Under Local Differential Privacy},
+  booktitle = {36th USENIX Security Symposium (USENIX Security 27)},
+  year      = {2027},
+  publisher = {USENIX Association}
+}</code></pre>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Code and text released under CC BY 4.0, as is the rest of the artifact repository.
+    Map tiles &copy; <a href="https://www.esri.com">Esri</a> and its data providers (see the map's attribution).
+    Map library: <a href="https://leafletjs.com">Leaflet</a>.
+  </div>
+</footer>
+
+<!-- ===================================================================================
+     The mechanism. Self-contained and dependency-free; displayed verbatim in "Location privatization code".
+     =================================================================================== -->
+<script id="mechanism">
+// ---- The grid: 41 x 21 = 861 cells over the contiguous U.S. ----
+// Each cell is one Web-Mercator map tile at zoom level 8 (tile x = 38..78, y = 88..108):
+// 1.40625 degrees of longitude wide and roughly 100 km across.
+const GRID = { zoom: 8, x0: 38, y0: 88, cols: 41, rows: 21 };
+const K = GRID.cols * GRID.rows; // k = 861 possible reports
+
+const TILES = 2 ** GRID.zoom;
+const tileToLng = (x) => (x / TILES) * 360 - 180;
+const tileToLat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / TILES))) * 180) / Math.PI;
+
+// Cell index i = col * rows + row (column-major, north to south).
+function cellBounds(i) {
+  const col = Math.floor(i / GRID.rows);
+  const row = i % GRID.rows;
+  return {
+    col, row,
+    north: tileToLat(GRID.y0 + row), south: tileToLat(GRID.y0 + row + 1),
+    west: tileToLng(GRID.x0 + col), east: tileToLng(GRID.x0 + col + 1),
+  };
+}
+
+// Map a pinned point to the cell that contains it (null if it is outside the grid).
+function locationToCell(lat, lng) {
+  const phi = (lat * Math.PI) / 180;
+  const col = Math.floor(((lng + 180) / 360) * TILES) - GRID.x0;
+  const row = Math.floor(((1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2) * TILES) - GRID.y0;
+  if (!(col >= 0 && col < GRID.cols && row >= 0 && row < GRID.rows)) return null;
+  return col * GRID.rows + row;
+}
+
+// ---- Privacy risk -> epsilon ----
+// Each participant drew a maximum privacy risk r uniformly from [0, 1] (shown as a percentage).
+// r = 0 gives epsilon = 0.50 (strong privacy); r = 1 gives epsilon = e^2 = 7.39 (weak privacy).
+function riskToEpsilon(r) {
+  return Math.exp(2.7 * r - 0.7);
+}
+
+// ---- k-ary randomized response ----
+function kRRProbabilities(epsilon, k = K) {
+  const denom = Math.exp(epsilon) + k - 1;
+  return {
+    keep: Math.exp(epsilon) / denom, // probability of reporting the true cell
+    other: 1 / denom,                // probability of reporting one specific other cell
+  };
+}
+
+// Uniform number in [0, 1) from the browser's cryptographic random number generator.
+function uniform() {
+  return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+}
+
+// Report the true cell with probability e^eps / (e^eps + k - 1);
+// otherwise report one of the other k - 1 cells uniformly at random.
+function kRR(trueCell, epsilon, k = K) {
+  if (uniform() < kRRProbabilities(epsilon, k).keep) return trueCell;
+  const j = Math.floor(uniform() * (k - 1));
+  return j >= trueCell ? j + 1 : j;
+}
+
+// Post-processing for display only: a uniformly random point inside the reported cell.
+function randomPointInCell(i) {
+  const b = cellBounds(i);
+  return [b.south + uniform() * (b.north - b.south), b.west + uniform() * (b.east - b.west)];
+}
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<!-- ===================================================================================
+     Page logic: map, controls, and the survey-style protection dialog.
+     =================================================================================== -->
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const fmtPct = (p) => (p >= 0.01 ? (100 * p).toFixed(2) : (100 * p).toFixed(3)) + "%";
+  const cellLabel = (i) => { const b = cellBounds(i); return `#${i} (row ${b.row + 1}, col ${b.col + 1})`; };
+
+  // Show the location privatization source code.
+  $("code-view").textContent = $("mechanism").textContent.replace(/^\n+|\s+$/g, "");
+
+  $("btn-copy").addEventListener("click", async () => {
+    const text = $("code-view").textContent;
+    try { await navigator.clipboard.writeText(text); $("btn-copy").textContent = "Copied"; }
+    catch (e) {
+      const range = document.createRange(); range.selectNodeContents($("code-view"));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      $("btn-copy").textContent = "Selected: press Ctrl/Cmd+C";
+    }
+    setTimeout(() => ($("btn-copy").textContent = "Copy"), 1800);
+  });
+
+  // ---------------- State ----------------
+  const state = { lat: null, lng: null, cell: null, risk: 0.84, eps: riskToEpsilon(0.84), dpCell: null, busy: false };
+  let mapReady = false; // false if the map library failed to load
+
+  function updateRisk() {
+    const pct = parseInt($("risk").value, 10);
+    state.risk = pct / 100;
+    state.eps = riskToEpsilon(state.risk);
+    const p = kRRProbabilities(state.eps);
+    $("risk-val").textContent = pct + "%";
+    $("risk-text").textContent = pct;
+    $("o-eps").textContent = state.eps.toFixed(3);
+    $("o-pkeep").textContent = fmtPct(p.keep);
+    $("o-pother").textContent = fmtPct(p.other);
+  }
+  $("risk").addEventListener("input", () => { updateRisk(); if (mapReady) clearReport(); });
+  $("btn-random").addEventListener("click", () => {
+    $("risk").value = Math.floor(uniform() * 101); // integer percentage, 0..100
+    updateRisk(); if (mapReady) clearReport();
+  });
+  updateRisk();
+
+  // ---------------- Map ----------------
+  if (typeof L === "undefined") {
+    $("map").innerHTML = '<div class="map-fallback">The map library could not be loaded (are you offline?). ' +
+      'The mechanism itself has no dependencies: open the browser console and run, e.g., ' +
+      '<code>kRR(locationToCell(33.73, -84.38), riskToEpsilon(0.84))</code>.</div>';
+    ["btn-protect", "btn-sim"].forEach((id) => ($(id).disabled = true));
+    return;
+  }
+
+  const gridBounds = L.latLngBounds([tileToLat(GRID.y0 + GRID.rows), tileToLng(GRID.x0)],
+                                    [tileToLat(GRID.y0), tileToLng(GRID.x0 + GRID.cols)]);
+  const map = L.map("map", { preferCanvas: true, worldCopyJump: false, minZoom: 3 });
+  // Esri World Street Map: works without an API key or an HTTP Referer, so the page also runs when opened
+  // directly from disk (file://). The OpenStreetMap and CARTO tile servers refuse such requests.
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 18,
+    attribution: 'Tiles &copy; <a href="https://www.esri.com">Esri</a> &mdash; Sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P, NRCan, Esri Japan, METI, Esri China (Hong Kong), Esri Korea, Esri (Thailand), NGCC, &copy; OpenStreetMap contributors, and the GIS User Community',
+  }).addTo(map);
+  map.fitBounds(gridBounds, { padding: [8, 8] });
+
+  // Grid overlay, styled like the survey's draw_polygon().
+  const GRID_STYLE = { color: "rgb(60,60,64)", opacity: 0.25, weight: 0.6, fillColor: "rgb(117,152,246)", fillOpacity: 0.13, interactive: false };
+  const cells = [];
+  for (let i = 0; i < K; i++) {
+    const b = cellBounds(i);
+    cells.push(L.rectangle([[b.south, b.west], [b.north, b.east]], GRID_STYLE).addTo(map));
+  }
+  const TRUE_STYLE = { fillColor: "rgb(117,152,246)", fillOpacity: 0.55, color: "rgb(60,60,64)", opacity: 0.6, weight: 1 };
+  const DP_STYLE = { fillColor: "rgb(246,117,190)", fillOpacity: 0.6, color: "rgb(60,60,64)", opacity: 0.6, weight: 1 };
+
+  function paintCells() {
+    cells.forEach((c, i) => {
+      if (i === state.dpCell) c.setStyle(DP_STYLE);
+      else if (i === state.cell) c.setStyle(TRUE_STYLE);
+      else c.setStyle(GRID_STYLE);
+    });
+  }
+
+  // Markers: a red pin for the participant's location, and the survey's grey check-mark pin for the DP location.
+  const PIN = "M0 0q2.906 0 4.945 2.039t2.039 4.945q0 1.453-0.727 3.328t-1.758 3.516-2.039 3.070-1.711 2.273l-0.75 0.797q-0.281-0.328-0.75-0.867t-1.688-2.156-2.133-3.141-1.664-3.445-0.75-3.375q0-2.906 2.039-4.945t4.945-2.039z";
+  const CHECK = "M-1.547 12l6.563-6.609-1.406-1.406-5.156 5.203-2.063-2.109-1.406 1.406z";
+  const pinIcon = (body) => L.divIcon({
+    className: "", iconSize: [32, 44], iconAnchor: [16, 42], popupAnchor: [0, -40],
+    html: `<svg width="32" height="44" viewBox="-8 -1 16 22" style="overflow:visible;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))">${body}</svg>`,
+  });
+  const redIcon = pinIcon(`<path d="${PIN}" fill="#ea4335" stroke="#a52714" stroke-width="0.8"/><circle cx="0" cy="7" r="2.6" fill="#a52714"/>`);
+  const dpIcon = pinIcon(`<path d="${PIN} ${CHECK}" fill="gray" fill-rule="evenodd" stroke="#1d2433" stroke-width="0.8"/>`);
+
+  // Start position: the geographic center of the contiguous U.S. (near Lebanon, Kansas).
+  const start = [39.8283, -98.5795];
+  const marker = L.marker(start, { draggable: true, icon: redIcon, keyboard: true, title: "Your location (drag me)" }).addTo(map);
+  let dpMarker = null;
+
+  function setLocation(latlng) {
+    if (state.busy) return;
+    marker.setLatLng(latlng);
+    state.lat = latlng.lat; state.lng = latlng.lng;
+    state.cell = locationToCell(state.lat, state.lng);
+    $("o-lat").textContent = state.lat.toFixed(6);
+    $("o-lng").textContent = state.lng.toFixed(6);
+    $("o-cell").textContent = state.cell === null ? "outside grid" : cellLabel(state.cell);
+    $("o-warn").hidden = state.cell !== null;
+    $("btn-protect").disabled = state.cell === null;
+    $("btn-sim").disabled = state.cell === null;
+    clearReport();
+  }
+  mapReady = true;
+  marker.on("dragend", () => setLocation(marker.getLatLng()));
+  map.on("click", (e) => setLocation(e.latlng));
+  setLocation(L.latLng(start[0], start[1]));
+
+  function clearReport() {
+    state.dpCell = null;
+    if (dpMarker) { map.removeLayer(dpMarker); dpMarker = null; }
+    marker.setOpacity(1);
+    $("result").innerHTML = "";
+    $("sim").textContent = "";
+    paintCells();
+  }
+
+  // ---------------- Apply local DP ----------------
+  function distanceKm(a, b) {
+    const R = 6371.0088, rad = Math.PI / 180;
+    const dLat = (b[0] - a[0]) * rad, dLng = (b[1] - a[1]) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function showReport() {
+    state.dpCell = kRR(state.cell, state.eps);
+    const pt = randomPointInCell(state.dpCell);
+    paintCells();
+    marker.setOpacity(0.5);
+    dpMarker = L.marker(pt, { icon: dpIcon, title: "Differentially private location" }).addTo(map)
+      .bindPopup(`<span>Differentially private location</span><br><span>Maximum privacy risk: ${Math.round(state.risk * 100)}%</span>`,
+                 { autoPan: false });
+    const kept = state.dpCell === state.cell;
+    const km = distanceKm([state.lat, state.lng], pt);
+    $("result").innerHTML =
+      `<div class="result ${kept ? "kept" : ""}"><strong>${kept ? "The true cell was reported" : "A different cell was reported"}</strong>` +
+      `Reported cell: <span style="font-family:var(--mono)">${cellLabel(state.dpCell)}</span><br>` +
+      `Grey marker: ${pt[0].toFixed(4)}, ${pt[1].toFixed(4)} (${Math.round(km).toLocaleString()} km from your pin)</div>`;
+    const tb = cellBounds(state.cell), db = cellBounds(state.dpCell);
+    map.fitBounds(L.latLngBounds([[tb.south, tb.west], [tb.north, tb.east]]).extend([[db.south, db.west], [db.north, db.east]]),
+                  { padding: [60, 60], maxZoom: 7, animate: false });
+    dpMarker.openPopup();
+  }
+
+  // Survey-style dialog. The survey used 1 s / 2.5 s / 3 s delays; the demo shortens them.
+  $("btn-protect").addEventListener("click", () => {
+    if (state.cell === null || state.busy) return;
+    clearReport();
+    state.busy = true; marker.dragging.disable();
+    $("btn-protect").disabled = true;
+    $("dlg-answer").textContent = `Selected answer: cell ${cellLabel(state.cell)}`;
+    $("dlg-spinner").style.display = "block";
+    $("dlg-protected").style.display = "none";
+    $("dlg-shield").style.display = "none";
+    $("dialog").classList.add("open");
+    setTimeout(() => {
+      $("dlg-spinner").style.display = "none";
+      $("dlg-protected").textContent = "\u{1F512} Protected at: " + new Date().toString();
+      $("dlg-protected").style.display = "block";
+      $("dlg-shield").style.display = "block";
+      setTimeout(() => {
+        $("dialog").classList.remove("open");
+        state.busy = false; marker.dragging.enable();
+        $("btn-protect").disabled = false;
+        showReport();
+      }, 1100);
+    }, 900);
+  });
+
+  // ---------------- Simulation ----------------
+  $("btn-sim").addEventListener("click", () => {
+    if (state.cell === null || state.busy) return;
+    clearReport();
+    const N = 10000, counts = new Uint32Array(K);
+    for (let n = 0; n < N; n++) counts[kRR(state.cell, state.eps)]++;
+    let max = 0, distinct = 0;
+    for (let i = 0; i < K; i++) { if (counts[i] > max) max = counts[i]; if (counts[i] > 0) distinct++; }
+    cells.forEach((c, i) => {
+      if (i === state.cell) c.setStyle(TRUE_STYLE);
+      else if (counts[i] > 0) c.setStyle({ ...GRID_STYLE, fillColor: "rgb(246,117,190)", fillOpacity: 0.08 + 0.62 * Math.sqrt(counts[i] / max) });
+      else c.setStyle(GRID_STYLE);
+    });
+    const p = kRRProbabilities(state.eps);
+    const others = N - counts[state.cell];
+    $("sim").innerHTML =
+      `True cell reported in <strong>${counts[state.cell].toLocaleString()}</strong> of ${N.toLocaleString()} runs ` +
+      `(${fmtPct(counts[state.cell] / N)}; expected ${fmtPct(p.keep)}). The other ${others.toLocaleString()} reports were spread over ` +
+      `${(distinct - (counts[state.cell] > 0 ? 1 : 0)).toLocaleString()} of the 860 other cells, about ${(others / (K - 1)).toFixed(1)} per cell. ` +
+      `Pink shading shows how often each cell was reported.`;
+    map.fitBounds(gridBounds, { padding: [8, 8] });
+  });
+
+  $("btn-reset").addEventListener("click", () => {
+    if (state.busy) return;
+    $("risk").value = 84; updateRisk();
+    setLocation(L.latLng(start[0], start[1]));
+    map.fitBounds(gridBounds, { padding: [8, 8] });
+  });
+})();
+</script>
+</body>
+</html>
