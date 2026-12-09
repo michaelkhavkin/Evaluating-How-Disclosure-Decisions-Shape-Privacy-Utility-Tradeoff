@@ -34,6 +34,21 @@ pip install notebook
 
 Response identifiers carry no personal information. `ResponseId` is a system-generated identifier assigned to each response at random and independently of any personal information, so it is not personally identifiable. The released dataset contains no location data, perturbed or otherwise; only the binary indicator `disclosed_location` records whether a participant shared a location.
 
+## Citation
+
+If you use these artifacts, please cite our paper:
+
+```bibtex
+@inproceedings{khavkin2027disclosure,
+  author    = {Khavkin, Michael and Toch, Eran},
+  title     = {Evaluating How Disclosure Decisions Reshape the Privacy-Utility
+               Trade-Off Under Local Differential Privacy},
+  booktitle = {36th USENIX Security Symposium (USENIX Security 27)},
+  year      = {2027},
+  publisher = {USENIX Association}
+}
+```
+
 ## License
 
 The code, data, and survey protocol in this repository are released under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
